@@ -1,0 +1,111 @@
+let UserName;
+let UniversityName;
+
+const input = $("input[name='txt-msg']");
+const messageBody = $(".message-body");
+const classUser = $(".user");
+const socket = io();
+
+socket.on('connect', addUser);
+socket.on('updateusers', updateUserList);
+
+function addUser() {
+    UserName = prompt("Enter your Name!");
+    UniversityName = prompt("Enter your University Name!");
+    socket.emit('adduser', UserName, UniversityName);
+}
+
+input.on('keyup', function (e) {
+    if (e.key === 'Enter') {
+        sendMessage(e.target.value);
+    }
+});
+
+function sendMessage(message) {
+    let msg = {
+        user: UserName,
+        message: message.trim()
+    };
+    appendMessage(msg, 'outgoing');
+    input.val('');
+    goDown();
+    socket.emit('message', msg);
+}
+
+function appendMessage(msg, type) {
+    let newDiv = $('<div>').addClass(type + ' message');
+    newDiv.html(`<h4>${msg.user}</h4><p>${msg.message}</p>`);
+    messageBody.append(newDiv);
+}
+
+function goDown() {
+    messageBody.scrollTop(messageBody[0].scrollHeight);
+}
+
+function sendClick() {
+    var message = input.val();
+    sendMessage(message);
+}
+
+socket.on('message', (msg) => {
+    appendMessage(msg, 'incoming');
+    goDown();
+});
+
+socket.on('greeting', (data) => {
+    let msg = {
+        user: "Server",
+        message: "Welcome " + data + "! You have been connected."
+    };
+    appendMessage(msg, 'incoming');
+    goDown();
+});
+
+function updateUserList(data) {
+    classUser.empty();
+    $('.university').html(UniversityName);
+    $.each(data, function (key, value) {
+        if (key.endsWith(UniversityName)) {
+            let newSpan = $('<span>').html(`<img src="user.png" alt="${value}"><sub class="on_off">${value}</sub>`);
+            classUser.append(newSpan);
+        }
+    });
+}
+
+$('#imageInput').on('change', function (e) {
+    var reader = new FileReader();
+    var file = e.target.files[0];
+
+    reader.onload = evt => {
+        if (file.type.startsWith('image/')) {
+            socket.emit('uploadImage', evt.target.result, UserName);
+            appendImage(evt.target.result, 'outgoing');
+        } else {
+            socket.emit('uploadFile', evt.target.result, UserName, file.name);
+            appendFile(file.name, evt.target.result, 'outgoing');
+        }
+    };
+
+    reader.readAsDataURL(file);
+    $('#imageInput').val(''); 
+});
+
+function appendImage(data, type, senderName) {
+    const nameToShow = senderName || UserName;
+    messageBody.append(`<div class="message ${type}"><h4>${nameToShow}</h4><img src="${data}" class="uploadedImage"/></div>`);
+    goDown();
+}
+
+function appendFile(fileName, data, type, senderName) {
+    const nameToShow = senderName || UserName;
+    messageBody.append(`<div class="message ${type}"><h4>${nameToShow}</h4><a href="${data}" download="${fileName}">${fileName}</a></div>`);
+    goDown();
+}
+
+socket.on('publishImage', (data, user) => {
+    appendImage(data, 'incoming', user);
+});
+
+socket.on('publishFile', (data, user, fileName) => {
+    appendFile(fileName, data, 'incoming', user);
+});
